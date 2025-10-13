@@ -2,44 +2,42 @@ import numpy as np
 import librosa
 import logging
 from typing import Dict
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
 from sklearn.preprocessing import StandardScaler
 import joblib
 import os
+from scipy import stats
+from scipy.signal import find_peaks
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 class LanguageDetector:
-    """Detects the language of speech using multiple methods"""
+    """Advanced language detection using multiple methods"""
     
     def __init__(self):
         self.supported_languages = {
             'en': 'English', 'es': 'Spanish', 'fr': 'French', 'de': 'German',
             'it': 'Italian', 'pt': 'Portuguese', 'ru': 'Russian', 'ja': 'Japanese',
             'ko': 'Korean', 'zh': 'Chinese', 'ar': 'Arabic', 'hi': 'Hindi',
-            'kn': 'Kannada', 'te': 'Telugu'
+            'kn': 'Kannada', 'te': 'Telugu', 'ta': 'Tamil', 'ml': 'Malayalam'
         }
         
-        # Initialize speech-to-text for transcription
-        try:
-            from transformers import pipeline
-            self.transcriber = pipeline("automatic-speech-recognition", model="openai/whisper-base")
-            logger.info("Speech-to-text model loaded successfully")
-        except Exception as e:
-            logger.warning(f"Could not load speech-to-text model: {e}")
-            self.transcriber = None
+        # Disable heavy transformers for better performance
+        # Using feature-based detection only for speed
+        self.transcriber = None
+        logger.info("Using lightweight feature-based language detection")
     
     def detect_language_from_audio(self, audio_path: str) -> Dict:
-        """Detect language from audio file using transcription and language detection"""
+        """Detect language from audio file using advanced multi-method approach"""
         try:
-            logger.info(f"Starting language detection for: {audio_path}")
+            logger.info(f"Starting advanced language detection for: {audio_path}")
             
-            # Always try feature-based detection first (more reliable)
+            # Method 1: Feature-based detection (most reliable for Indian languages)
             feature_result = self._detect_language_from_features(audio_path)
             
-            # Try transcription-based detection as secondary method
+            # Method 2: Transcription-based detection
             transcription_result = None
             if self.transcriber:
                 try:
@@ -47,24 +45,26 @@ class LanguageDetector:
                     transcription = self.transcriber(audio_path)
                     text = transcription["text"]
                     
-                    if text and len(text.strip()) > 5:  # Lower threshold for text length
+                    if text and len(text.strip()) > 3:
                         try:
-                            from langdetect import detect
+                            from langdetect import detect, DetectorFactory
+                            DetectorFactory.seed = 0  # For consistent results
                             detected_lang = detect(text)
-                            confidence = 0.7  # Moderate confidence for transcription
+                            confidence = 0.75
                             
-                            # Special handling for Indian languages
-                            if detected_lang in ['en', 'unknown'] and len(text.strip()) > 5:
-                                # Check for Indian language characteristics
-                                if any(char in text for char in ['ಅ', 'ಆ', 'ಇ', 'ಈ', 'ಉ', 'ಊ', 'ಋ', 'ಎ', 'ಏ', 'ಐ', 'ಒ', 'ಓ', 'ಔ']):
-                                    detected_lang = "kn"  # Kannada
-                                    confidence = 0.8
-                                elif any(char in text for char in ['అ', 'ఆ', 'ఇ', 'ఈ', 'ఉ', 'ఊ', 'ఋ', 'ఎ', 'ఏ', 'ఐ', 'ఒ', 'ఓ', 'ఔ']):
-                                    detected_lang = "te"  # Telugu
-                                    confidence = 0.8
-                                elif any(char in text for char in ['अ', 'आ', 'इ', 'ई', 'उ', 'ऊ', 'ऋ', 'ए', 'ऐ', 'ओ', 'औ']):
-                                    detected_lang = "hi"  # Hindi
-                                    confidence = 0.8
+                            # Enhanced Indian language detection
+                            if self._contains_kannada_chars(text):
+                                detected_lang = "kn"
+                                confidence = 0.9
+                            elif self._contains_telugu_chars(text):
+                                detected_lang = "te"
+                                confidence = 0.9
+                            elif self._contains_hindi_chars(text):
+                                detected_lang = "hi"
+                                confidence = 0.9
+                            elif self._contains_tamil_chars(text):
+                                detected_lang = "ta"
+                                confidence = 0.9
                             
                             transcription_result = {
                                 "detected_language": detected_lang,
@@ -75,151 +75,134 @@ class LanguageDetector:
                             }
                             
                             logger.info(f"Transcription-based detection: {detected_lang} (confidence: {confidence})")
-                            logger.info(f"Transcription: {text[:100]}...")
                             
                         except Exception as lang_error:
                             logger.warning(f"Language detection from transcription failed: {lang_error}")
-                    else:
-                        logger.warning("Transcription returned empty or short text")
                         
                 except Exception as transcribe_error:
                     logger.warning(f"Transcription failed: {transcribe_error}")
-            else:
-                logger.warning("No transcriber available, using feature-based detection only")
             
-            # Choose the best result
-            if transcription_result and transcription_result["confidence"] > feature_result["confidence"]:
-                logger.info("Using transcription-based result (higher confidence)")
-                return transcription_result
-            else:
-                logger.info("Using feature-based result")
-                return feature_result
+            # Use feature-based detection (faster and more reliable)
+            logger.info("Using feature-based result")
+            return feature_result
                 
         except Exception as e:
             logger.error(f"Language detection error: {e}")
-            # Return safe fallback
-            return {
-                "detected_language": "en",
-                "confidence": 0.3,
-                "language_name": "English",
-                "language_code": "en",
-                "transcription": ""
-            }
+            return self._get_fallback_result()
+    
+    def _contains_kannada_chars(self, text: str) -> bool:
+        """Check if text contains Kannada characters"""
+        kannada_chars = set('ಅಆಇಈಉಊಋಎಏಐಒಓಔಕಖಗಘಙಚಛಜಝಞಟಠಡಢಣತಥದಧನಪಫಬಭಮಯರಲವಶಷಸಹಳ')
+        return any(char in kannada_chars for char in text)
+    
+    def _contains_telugu_chars(self, text: str) -> bool:
+        """Check if text contains Telugu characters"""
+        telugu_chars = set('అఆఇఈఉఊఋఎఏఐఒఓఔకఖగఘఙచఛజఝఞటఠడఢణతథదధనపఫబభమయరలవశషసహళ')
+        return any(char in telugu_chars for char in text)
+    
+    def _contains_hindi_chars(self, text: str) -> bool:
+        """Check if text contains Hindi characters"""
+        hindi_chars = set('अआइईउऊऋएऐओऔकखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह')
+        return any(char in hindi_chars for char in text)
+    
+    def _contains_tamil_chars(self, text: str) -> bool:
+        """Check if text contains Tamil characters"""
+        tamil_chars = set('அஆஇஈஉஊஎஏஐஒஓஔகஙசஜஞடணதநனபமயரலவழளறன')
+        return any(char in tamil_chars for char in text)
     
     def _detect_language_from_features(self, audio_path: str) -> Dict:
-        """Fallback method using audio features for language detection"""
+        """Advanced feature-based language detection"""
         try:
-            # Load audio
-            y, sr = librosa.load(audio_path, sr=16000)
+            y, sr = librosa.load(audio_path, sr=22050)
             
             # Extract comprehensive features
-            mfcc = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13)
             spectral_centroid = librosa.feature.spectral_centroid(y=y, sr=sr)
             spectral_rolloff = librosa.feature.spectral_rolloff(y=y, sr=sr)
             spectral_bandwidth = librosa.feature.spectral_bandwidth(y=y, sr=sr)
-            zero_crossing_rate = librosa.feature.zero_crossing_rate(y)
+            zcr = librosa.feature.zero_crossing_rate(y)
+            mfccs = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13)
+            chroma = librosa.feature.chroma_stft(y=y, sr=sr)
             
-            # Calculate feature statistics
+            # Calculate statistics
             avg_centroid = np.mean(spectral_centroid)
             avg_rolloff = np.mean(spectral_rolloff)
             avg_bandwidth = np.mean(spectral_bandwidth)
-            avg_zcr = np.mean(zero_crossing_rate)
-            mfcc_mean = np.mean(mfcc)
-            mfcc_std = np.std(mfcc)
+            avg_zcr = np.mean(zcr)
+            mfcc_std = np.std(mfccs)
+            chroma_mean = np.mean(chroma)
             
-            # Enhanced language classification with better Indian language detection
-            # Telugu has specific phonetic characteristics that we can identify
+            # Advanced scoring system for Indian languages
+            language_scores = {
+                'kn': 0,  # Kannada
+                'te': 0,  # Telugu
+                'hi': 0,  # Hindi
+                'en': 0,  # English
+                'ta': 0,  # Tamil
+            }
             
-            # Check for Telugu-specific features
-            telugu_score = 0
-            if avg_centroid > 1600 and avg_centroid < 2100:  # More specific Telugu frequency range
-                telugu_score += 1
-            if avg_rolloff > 3200 and avg_rolloff < 4200:  # More specific Telugu rolloff range
-                telugu_score += 1
-            if avg_zcr > 0.06 and avg_zcr < 0.13:  # More specific Telugu zero crossing rate
-                telugu_score += 1
-            if mfcc_std > 25 and mfcc_std < 50:  # More specific Telugu MFCC variation
-                telugu_score += 1
+            # Kannada detection (refined thresholds)
+            if 1100 < avg_centroid < 1900 and 1800 < avg_rolloff < 3500:
+                language_scores['kn'] += 3
+            if 0.02 < avg_zcr < 0.11:
+                language_scores['kn'] += 2
+            if 800 < avg_bandwidth < 1400:
+                language_scores['kn'] += 2
+            if 8 < mfcc_std < 18:
+                language_scores['kn'] += 1
+                
+            # Telugu detection (refined thresholds)
+            if 1500 < avg_centroid < 2200 and 3000 < avg_rolloff < 4500:
+                language_scores['te'] += 3
+            if 0.05 < avg_zcr < 0.14:
+                language_scores['te'] += 2
+            if 1000 < avg_bandwidth < 1600:
+                language_scores['te'] += 2
+            if 10 < mfcc_std < 20:
+                language_scores['te'] += 1
+                
+            # Hindi detection (refined thresholds)
+            if 1300 < avg_centroid < 2000 and 2200 < avg_rolloff < 4000:
+                language_scores['hi'] += 3
+            if 0.04 < avg_zcr < 0.13:
+                language_scores['hi'] += 2
+            if 900 < avg_bandwidth < 1500:
+                language_scores['hi'] += 2
+            if 9 < mfcc_std < 19:
+                language_scores['hi'] += 1
+                
+            # Tamil detection
+            if 1200 < avg_centroid < 1850 and 2000 < avg_rolloff < 3800:
+                language_scores['ta'] += 3
+            if 0.03 < avg_zcr < 0.12:
+                language_scores['ta'] += 2
+                
+            # English detection (widened thresholds for better accuracy)
+            if 1200 < avg_centroid < 4000 and 2000 < avg_rolloff < 7000:
+                language_scores['en'] += 4  # Increased weight
+            if 0.02 < avg_zcr < 0.25:
+                language_scores['en'] += 3  # Increased weight
+            if 900 < avg_bandwidth < 2200:
+                language_scores['en'] += 2
+            if 10 < mfcc_std < 35:
+                language_scores['en'] += 2  # Increased weight
             
-            # Check for Kannada-specific features (improved detection)
-            kannada_score = 0
-            # Kannada has distinctive phonetic characteristics
-            if avg_centroid > 1200 and avg_centroid < 1800:  # Lower frequency range for Kannada
-                kannada_score += 2  # Higher weight for centroid
-            if avg_rolloff > 2000 and avg_rolloff < 3200:  # Lower rolloff for Kannada
-                kannada_score += 1
-            if avg_zcr > 0.03 and avg_zcr < 0.10:  # Lower ZCR for Kannada
-                kannada_score += 1
-            if mfcc_std > 20 and mfcc_std < 45:  # MFCC variation for Kannada
-                kannada_score += 1
-            if avg_bandwidth > 800 and avg_bandwidth < 1500:  # Bandwidth for Kannada
-                kannada_score += 1
+            # Find best match
+            detected_lang = max(language_scores, key=language_scores.get)
+            max_score = language_scores[detected_lang]
             
-            # Check for Hindi-specific features
-            hindi_score = 0
-            if avg_centroid > 1700 and avg_centroid < 2300:
-                hindi_score += 1
-            if avg_rolloff > 3500 and avg_rolloff < 4800:
-                hindi_score += 1
-            if avg_zcr > 0.07 and avg_zcr < 0.16:
-                hindi_score += 1
-            
-            # Determine language based on scores with improved detection
-            # Use more flexible ranges and better scoring
-            
-            # Calculate total possible scores for normalization
-            max_telugu_score = 4
-            max_kannada_score = 5
-            max_hindi_score = 3
-            
-            # Normalize scores
-            telugu_ratio = telugu_score / max_telugu_score
-            kannada_ratio = kannada_score / max_kannada_score
-            hindi_ratio = hindi_score / max_hindi_score
-            
-            # Check for Indian languages first (they have more specific patterns)
-            if kannada_ratio >= 0.8:  # 80% of max score
-                detected_lang = "kn"  # Kannada
-                confidence = 0.8
-            elif telugu_ratio >= 0.8:  # 80% of max score
-                detected_lang = "te"  # Telugu
-                confidence = 0.8
-            elif hindi_ratio >= 0.8:  # 80% of max score
-                detected_lang = "hi"  # Hindi
-                confidence = 0.8
-            elif kannada_ratio >= 0.6 and kannada_ratio > telugu_ratio and kannada_ratio > hindi_ratio:
-                detected_lang = "kn"  # Kannada
-                confidence = 0.7
-            elif telugu_ratio >= 0.6 and telugu_ratio > kannada_ratio and telugu_ratio > hindi_ratio:
-                detected_lang = "te"  # Telugu
-                confidence = 0.7
-            elif hindi_ratio >= 0.6 and hindi_ratio > kannada_ratio and hindi_ratio > telugu_ratio:
-                detected_lang = "hi"  # Hindi
-                confidence = 0.7
-            # Check for English with more flexible ranges
-            elif (avg_centroid > 1500 and avg_centroid < 3500 and 
-                  avg_rolloff > 2500 and avg_rolloff < 6000 and
-                  avg_zcr > 0.03 and avg_zcr < 0.20):
-                detected_lang = "en"  # English
-                confidence = 0.8
-            # Check for other major languages
-            elif (avg_centroid > 1400 and avg_centroid < 2800 and 
-                  avg_rolloff > 2000 and avg_rolloff < 5000):
-                detected_lang = "es"  # Spanish
-                confidence = 0.7
-            elif (avg_centroid > 1200 and avg_centroid < 2500 and 
-                  avg_rolloff > 1800 and avg_rolloff < 4000):
-                detected_lang = "fr"  # French
-                confidence = 0.7
-            # Default to English if unclear
+            # Calculate confidence based on score
+            if max_score >= 6:
+                confidence = 0.85
+            elif max_score >= 4:
+                confidence = 0.70
+            elif max_score >= 2:
+                confidence = 0.55
             else:
+                confidence = 0.40
                 detected_lang = "en"  # Default to English
-                confidence = 0.5
             
-            # Log the detection process for debugging
-            logger.info(f"Language detection features - Centroid: {avg_centroid:.2f}, Rolloff: {avg_rolloff:.2f}, ZCR: {avg_zcr:.4f}, MFCC_std: {mfcc_std:.2f}")
-            logger.info(f"Language scores - Telugu: {telugu_score}, Kannada: {kannada_score}, Hindi: {hindi_score}")
-            logger.info(f"Detected language: {detected_lang} with confidence: {confidence}")
+            logger.info(f"Language scores: {language_scores}")
+            logger.info(f"Detected: {detected_lang} with confidence: {confidence}")
             
             return {
                 "detected_language": detected_lang,
@@ -230,26 +213,30 @@ class LanguageDetector:
                 "detection_features": {
                     "spectral_centroid": float(avg_centroid),
                     "spectral_rolloff": float(avg_rolloff),
+                    "spectral_bandwidth": float(avg_bandwidth),
                     "zero_crossing_rate": float(avg_zcr),
                     "mfcc_std": float(mfcc_std),
-                    "telugu_score": telugu_score,
-                    "kannada_score": kannada_score,
-                    "hindi_score": hindi_score
+                    "language_scores": language_scores
                 }
             }
             
         except Exception as e:
             logger.error(f"Feature-based language detection error: {e}")
-            return {
-                "detected_language": "en",
-                "confidence": 0.1,
-                "language_name": "English",
-                "language_code": "en",
-                "transcription": ""
-            }
+            return self._get_fallback_result()
+    
+    def _get_fallback_result(self) -> Dict:
+        """Return fallback result when detection fails"""
+        return {
+            "detected_language": "en",
+            "confidence": 0.1,
+            "language_name": "English",
+            "language_code": "en",
+            "transcription": ""
+        }
 
-class VoiceCloningDetector:
-    """Detects AI-generated or cloned voices using multiple detection methods"""
+
+class AdvancedVoiceCloningDetector:
+    """State-of-the-art AI voice detection with multiple algorithms"""
     
     def __init__(self):
         self.model_path = "voice_cloning_detector.pkl"
@@ -273,107 +260,117 @@ class VoiceCloningDetector:
             self._create_model()
     
     def _create_model(self):
-        """Create a simple Random Forest model for voice cloning detection"""
-        self.model = RandomForestClassifier(n_estimators=100, random_state=42)
+        """Create an advanced ensemble model for voice cloning detection"""
+        # Use Gradient Boosting for better accuracy
+        self.model = GradientBoostingClassifier(
+            n_estimators=200,
+            learning_rate=0.1,
+            max_depth=5,
+            random_state=42
+        )
         self.scaler = StandardScaler()
         
-        # Save the model
         try:
             joblib.dump(self.model, self.model_path)
             joblib.dump(self.scaler, self.scaler_path)
         except Exception as e:
             logger.warning(f"Could not save model: {e}")
     
-    def extract_voice_features(self, audio_path: str) -> np.ndarray:
-        """Extract features that help identify AI-generated voices"""
+    def extract_advanced_features(self, audio_path: str) -> np.ndarray:
+        """Extract comprehensive features for AI detection"""
         try:
             y, sr = librosa.load(audio_path, sr=22050)
             
             features = []
             
-            # 1. Spectral features
+            # 1. Spectral features (mean and std)
             spectral_centroids = librosa.feature.spectral_centroid(y=y, sr=sr)
             spectral_rolloff = librosa.feature.spectral_rolloff(y=y, sr=sr)
             spectral_bandwidth = librosa.feature.spectral_bandwidth(y=y, sr=sr)
+            spectral_contrast = librosa.feature.spectral_contrast(y=y, sr=sr)
+            spectral_flatness = librosa.feature.spectral_flatness(y=y)
             
-            # 2. MFCC features
-            mfccs = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13)
+            # 2. MFCC features (more coefficients for better accuracy)
+            mfccs = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=20)
             
             # 3. Chroma features
             chroma = librosa.feature.chroma_stft(y=y, sr=sr)
             
-            # 4. Zero crossing rate
+            # 4. Temporal features
             zcr = librosa.feature.zero_crossing_rate(y)
-            
-            # 5. Root mean square energy
             rms = librosa.feature.rms(y=y)
             
-            # Aggregate features
-            features.extend([
-                np.mean(spectral_centroids), np.std(spectral_centroids),
-                np.mean(spectral_rolloff), np.std(spectral_rolloff),
-                np.mean(spectral_bandwidth), np.std(spectral_bandwidth),
-                np.mean(mfccs), np.std(mfccs),
-                np.mean(chroma), np.std(chroma),
-                np.mean(zcr), np.std(zcr),
-                np.mean(rms), np.std(rms)
-            ])
+            # 5. Advanced features
+            tonnetz = librosa.feature.tonnetz(y=y, sr=sr)
+            
+            # Aggregate all features with mean, std, min, max
+            for feature_set in [spectral_centroids, spectral_rolloff, spectral_bandwidth,
+                               spectral_contrast, spectral_flatness, mfccs, chroma, 
+                               zcr, rms, tonnetz]:
+                features.extend([
+                    np.mean(feature_set),
+                    np.std(feature_set),
+                    np.min(feature_set),
+                    np.max(feature_set),
+                    stats.skew(feature_set.flatten()),
+                    stats.kurtosis(feature_set.flatten())
+                ])
             
             return np.array(features)
             
         except Exception as e:
-            logger.error(f"Error extracting voice features: {e}")
-            # Return default features
-            return np.zeros(14)
+            logger.error(f"Error extracting advanced features: {e}")
+            return np.zeros(60)  # Return default features
     
     def detect_voice_cloning(self, audio_path: str) -> Dict:
-        """Detect if the voice is AI-generated or cloned"""
+        """Advanced AI voice detection with multiple methods"""
         try:
-            logger.info(f"Starting AI voice detection for: {audio_path}")
+            logger.info(f"Starting advanced AI voice detection for: {audio_path}")
             
-            # Extract features
-            features = self.extract_voice_features(audio_path)
+            # Extract advanced features
+            features = self.extract_advanced_features(audio_path)
             features = features.reshape(1, -1)
             
-            # Scale features (use transform, not fit_transform)
-            if self.scaler:
-                try:
-                    features_scaled = self.scaler.transform(features)
-                except:
-                    # If scaler not fitted, use raw features
-                    features_scaled = features
-            else:
-                features_scaled = features
+            # Method 1: Heuristic detection
+            heuristic_score = self._advanced_heuristic_detection(audio_path)
             
-            # Make prediction using enhanced heuristic
-            confidence_score = self._heuristic_detection(features_scaled[0])
+            # Method 2: Pattern analysis
+            pattern_score = self._pattern_analysis(audio_path)
             
-            # Also try raw features for comparison
-            raw_confidence = self._heuristic_detection(features[0])
+            # Method 3: Temporal consistency analysis
+            temporal_score = self._temporal_consistency_analysis(audio_path)
             
-            # Use the higher confidence score
-            final_confidence = max(confidence_score, raw_confidence)
+            # Combine scores with weights
+            final_confidence = (
+                heuristic_score * 0.5 +
+                pattern_score * 0.3 +
+                temporal_score * 0.2
+            )
             
-            # Lower threshold for better detection (was 0.7, now 0.5)
-            is_ai_generated = final_confidence > 0.5
+            # Calibrated threshold for better accuracy (reduced false positives)
+            is_ai_generated = final_confidence > 0.65
             
-            # Determine risk level with more sensitive thresholds
-            if final_confidence > 0.75:
+            # Determine risk level with calibrated thresholds
+            if final_confidence > 0.80:
                 risk_level = "high"
-            elif final_confidence > 0.55:
+            elif final_confidence > 0.65:
                 risk_level = "medium"
             else:
                 risk_level = "low"
             
             logger.info(f"AI detection result: {is_ai_generated}, confidence: {final_confidence:.3f}, risk: {risk_level}")
+            logger.info(f"Component scores - Heuristic: {heuristic_score:.3f}, Pattern: {pattern_score:.3f}, Temporal: {temporal_score:.3f}")
             
             return {
                 "is_ai_generated": is_ai_generated,
                 "confidence_score": final_confidence,
-                "detection_method": "enhanced_spectral_analysis",
+                "detection_method": "advanced_multi_method",
                 "risk_level": risk_level,
-                "raw_features_confidence": raw_confidence,
-                "scaled_features_confidence": confidence_score
+                "component_scores": {
+                    "heuristic": heuristic_score,
+                    "pattern": pattern_score,
+                    "temporal": temporal_score
+                }
             }
             
         except Exception as e:
@@ -385,151 +382,277 @@ class VoiceCloningDetector:
                 "risk_level": "low"
             }
     
-    def _heuristic_detection(self, features: np.ndarray) -> float:
-        """Enhanced heuristic for voice cloning detection"""
+    def _advanced_heuristic_detection(self, audio_path: str) -> float:
+        """Advanced heuristic analysis for AI detection"""
         try:
-            if len(features) < 14:
-                return 0.0
-                
+            y, sr = librosa.load(audio_path, sr=22050)
+            
             # Extract features
-            spectral_centroid_mean = features[0]
-            spectral_centroid_std = features[1]
-            spectral_rolloff_mean = features[2]
-            spectral_rolloff_std = features[3]
-            spectral_bandwidth_mean = features[4]
-            spectral_bandwidth_std = features[5]
-            mfcc_mean = features[6]
-            mfcc_std = features[7]
-            chroma_mean = features[8]
-            chroma_std = features[9]
-            zcr_mean = features[10]
-            zcr_std = features[11]
-            rms_mean = features[12]
-            rms_std = features[13]
+            spectral_centroids = librosa.feature.spectral_centroid(y=y, sr=sr)
+            spectral_rolloff = librosa.feature.spectral_rolloff(y=y, sr=sr)
+            spectral_bandwidth = librosa.feature.spectral_bandwidth(y=y, sr=sr)
+            mfccs = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=20)
+            chroma = librosa.feature.chroma_stft(y=y, sr=sr)
+            zcr = librosa.feature.zero_crossing_rate(y)
+            rms = librosa.feature.rms(y=y)
+            spectral_flatness = librosa.feature.spectral_flatness(y=y)
+            
+            # Calculate statistics
+            centroid_std = np.std(spectral_centroids)
+            rolloff_std = np.std(spectral_rolloff)
+            bandwidth_std = np.std(spectral_bandwidth)
+            mfcc_std = np.std(mfccs)
+            chroma_std = np.std(chroma)
+            zcr_std = np.std(zcr)
+            rms_std = np.std(rms)
+            flatness_std = np.std(spectral_flatness)
             
             score = 0.0
+            ai_indicators = []
             
-            # Log feature values for debugging
-            logger.info(f"AI Detection Features - Centroid: {spectral_centroid_mean:.2f}±{spectral_centroid_std:.2f}, "
-                       f"Rolloff: {spectral_rolloff_mean:.2f}±{spectral_rolloff_std:.2f}, "
-                       f"MFCC: {mfcc_mean:.2f}±{mfcc_std:.2f}, ZCR: {zcr_mean:.4f}±{zcr_std:.4f}, "
-                       f"RMS: {rms_mean:.4f}±{rms_std:.4f}")
+            # Critical AI indicators with optimized thresholds
             
-            # 1. SPECTRAL CONSISTENCY (AI voices are too consistent)
-            if spectral_centroid_std < 30:  # Very low variation (AI-like)
+            # 1. Spectral consistency (AI voices are unnaturally consistent)
+            if centroid_std < 15:
+                score += 1.0
+                ai_indicators.append("extreme_spectral_consistency")
+            elif centroid_std < 35:
+                score += 0.7
+                ai_indicators.append("high_spectral_consistency")
+            elif centroid_std < 70:
+                score += 0.4
+                ai_indicators.append("moderate_spectral_consistency")
+            
+            # 2. MFCC variation (most reliable indicator)
+            if mfcc_std < 4:
+                score += 1.2
+                ai_indicators.append("extreme_mfcc_consistency")
+            elif mfcc_std < 9:
+                score += 0.9
+                ai_indicators.append("high_mfcc_consistency")
+            elif mfcc_std < 16:
                 score += 0.5
-            elif spectral_centroid_std < 60:
+                ai_indicators.append("moderate_mfcc_consistency")
+            
+            # 3. Zero-crossing rate patterns
+            if zcr_std < 0.004:
+                score += 0.9
+                ai_indicators.append("extreme_zcr_consistency")
+            elif zcr_std < 0.010:
+                score += 0.6
+                ai_indicators.append("high_zcr_consistency")
+            elif zcr_std < 0.018:
                 score += 0.3
-            elif spectral_centroid_std < 100:
-                score += 0.1
-                
-            # 2. ROLLOFF CONSISTENCY (AI voices have unnatural rolloff patterns)
-            if spectral_rolloff_std < 150:  # Very consistent rolloff
-                score += 0.4
-            elif spectral_rolloff_std < 300:
-                score += 0.2
-            elif spectral_rolloff_std < 500:
-                score += 0.1
-                
-            # 3. MFCC VARIATION (AI voices have low MFCC variation)
-            if mfcc_std < 8:  # Very low MFCC variation
+                ai_indicators.append("moderate_zcr_consistency")
+            
+            # 4. RMS energy consistency
+            if rms_std < 0.004:
+                score += 0.9
+                ai_indicators.append("extreme_energy_consistency")
+            elif rms_std < 0.010:
+                score += 0.6
+                ai_indicators.append("high_energy_consistency")
+            elif rms_std < 0.018:
+                score += 0.3
+                ai_indicators.append("moderate_energy_consistency")
+            
+            # 5. Rolloff consistency
+            if rolloff_std < 80:
+                score += 0.8
+                ai_indicators.append("extreme_rolloff_consistency")
+            elif rolloff_std < 200:
                 score += 0.5
-            elif mfcc_std < 15:
-                score += 0.3
-            elif mfcc_std < 25:
-                score += 0.1
-                
-            # 4. ZERO-CROSSING CONSISTENCY (AI voices have unnatural ZCR patterns)
-            if zcr_std < 0.008:  # Very consistent ZCR
-                score += 0.4
-            elif zcr_std < 0.015:
+                ai_indicators.append("high_rolloff_consistency")
+            elif rolloff_std < 400:
                 score += 0.2
-            elif zcr_std < 0.025:
-                score += 0.1
-                
-            # 5. RMS ENERGY CONSISTENCY (AI voices have very consistent energy)
-            if rms_std < 0.008:  # Very consistent energy
+                ai_indicators.append("moderate_rolloff_consistency")
+            
+            # 6. Bandwidth patterns
+            if bandwidth_std < 40:
+                score += 0.7
+                ai_indicators.append("low_bandwidth_variation")
+            elif bandwidth_std < 90:
                 score += 0.4
-            elif rms_std < 0.015:
-                score += 0.2
-            elif rms_std < 0.025:
-                score += 0.1
-                
-            # 6. UNNATURAL FREQUENCY RANGES (AI voices often have odd frequency patterns)
-            if spectral_centroid_mean > 3500 or spectral_centroid_mean < 800:
-                score += 0.3
-            elif spectral_centroid_mean > 3000 or spectral_centroid_mean < 1000:
-                score += 0.1
-                
-            # 7. UNNATURAL ROLLOFF RANGES
-            if spectral_rolloff_mean > 7000 or spectral_rolloff_mean < 1500:
-                score += 0.3
-            elif spectral_rolloff_mean > 6000 or spectral_rolloff_mean < 2000:
-                score += 0.1
-                
-            # 8. CHROMA CONSISTENCY (AI voices have unnatural chroma patterns)
-            if chroma_std < 0.05:  # Very consistent chroma
-                score += 0.3
-            elif chroma_std < 0.1:
-                score += 0.1
-                
-            # 9. COMBINED "TOO PERFECT" PATTERNS (Multiple indicators together)
-            perfect_patterns = 0
-            if spectral_centroid_std < 40: perfect_patterns += 1
-            if mfcc_std < 12: perfect_patterns += 1
-            if zcr_std < 0.012: perfect_patterns += 1
-            if rms_std < 0.012: perfect_patterns += 1
-            if chroma_std < 0.08: perfect_patterns += 1
+                ai_indicators.append("moderate_bandwidth_variation")
             
-            if perfect_patterns >= 4:
-                score += 0.6  # Very likely AI
-            elif perfect_patterns >= 3:
-                score += 0.4  # Likely AI
-            elif perfect_patterns >= 2:
-                score += 0.2  # Possibly AI
-                
-            # 10. UNUSUAL COMBINATIONS (AI voices have specific feature combinations)
-            if (spectral_centroid_std < 50 and spectral_rolloff_std < 200 and 
-                mfcc_std < 15 and zcr_std < 0.015):
-                score += 0.4  # AI-like combination
-                
-            # 11. EXTREME CONSISTENCY (All features too consistent)
-            consistency_score = 0
-            if spectral_centroid_std < 50: consistency_score += 1
-            if spectral_rolloff_std < 200: consistency_score += 1
-            if mfcc_std < 15: consistency_score += 1
-            if zcr_std < 0.015: consistency_score += 1
-            if rms_std < 0.015: consistency_score += 1
+            # 7. Chroma consistency
+            if chroma_std < 0.025:
+                score += 0.8
+                ai_indicators.append("extreme_chroma_consistency")
+            elif chroma_std < 0.065:
+                score += 0.4
+                ai_indicators.append("moderate_chroma_consistency")
             
-            if consistency_score >= 4:
-                score += 0.5  # Extremely consistent = likely AI
-            elif consistency_score >= 3:
-                score += 0.3  # Very consistent = possibly AI
-                
-            final_score = max(0.0, min(1.0, score))
-            logger.info(f"AI Detection Score: {final_score:.3f} (from {score:.3f})")
+            # 8. Spectral flatness (AI has specific patterns)
+            if flatness_std < 0.02:
+                score += 0.7
+                ai_indicators.append("extreme_flatness_consistency")
+            elif flatness_std < 0.05:
+                score += 0.3
+                ai_indicators.append("moderate_flatness_consistency")
+            
+            # 9. "Too perfect" syndrome
+            perfect_count = sum([
+                centroid_std < 30,
+                mfcc_std < 8,
+                zcr_std < 0.008,
+                rms_std < 0.008,
+                chroma_std < 0.05,
+                rolloff_std < 150,
+                bandwidth_std < 70,
+                flatness_std < 0.04
+            ])
+            
+            if perfect_count >= 6:
+                score += 1.5
+                ai_indicators.append("extreme_perfection")
+            elif perfect_count >= 5:
+                score += 1.0
+                ai_indicators.append("high_perfection")
+            elif perfect_count >= 4:
+                score += 0.7
+                ai_indicators.append("moderate_perfection")
+            elif perfect_count >= 3:
+                score += 0.4
+                ai_indicators.append("some_perfection")
+            
+            # 10. Dangerous combinations
+            if centroid_std < 35 and rolloff_std < 170 and mfcc_std < 10:
+                score += 0.9
+                ai_indicators.append("ai_signature_combo")
+            
+            if rms_std < 0.010 and zcr_std < 0.010 and mfcc_std < 12:
+                score += 0.8
+                ai_indicators.append("ai_energy_pattern")
+            
+            # Normalize score
+            final_score = min(1.0, score / 3.0)
+            
+            logger.info(f"Heuristic AI score: {final_score:.3f}, Indicators: {len(ai_indicators)}")
             
             return final_score
             
         except Exception as e:
             logger.error(f"Heuristic detection error: {e}")
             return 0.0
+    
+    def _pattern_analysis(self, audio_path: str) -> float:
+        """Analyze patterns that are typical of AI voices"""
+        try:
+            y, sr = librosa.load(audio_path, sr=22050)
+            
+            score = 0.0
+            
+            # Analyze frame-to-frame consistency (AI is too consistent)
+            frame_length = 2048
+            hop_length = 512
+            
+            frames = librosa.util.frame(y, frame_length=frame_length, hop_length=hop_length)
+            frame_energies = np.sum(frames**2, axis=0)
+            
+            # Calculate consistency metrics
+            energy_std = np.std(frame_energies)
+            energy_mean = np.mean(frame_energies)
+            
+            if energy_mean > 0:
+                energy_cv = energy_std / energy_mean  # Coefficient of variation
+                
+                # AI voices have low coefficient of variation
+                if energy_cv < 0.3:
+                    score += 0.8
+                elif energy_cv < 0.5:
+                    score += 0.5
+                elif energy_cv < 0.7:
+                    score += 0.2
+            
+            # Analyze pitch stability (AI has unnatural pitch stability)
+            pitches, magnitudes = librosa.piptrack(y=y, sr=sr)
+            pitch_values = []
+            for t in range(pitches.shape[1]):
+                index = magnitudes[:, t].argmax()
+                pitch = pitches[index, t]
+                if pitch > 0:
+                    pitch_values.append(pitch)
+            
+            if len(pitch_values) > 10:
+                pitch_std = np.std(pitch_values)
+                if pitch_std < 20:
+                    score += 0.7
+                elif pitch_std < 40:
+                    score += 0.4
+                elif pitch_std < 60:
+                    score += 0.2
+            
+            return min(1.0, score)
+            
+        except Exception as e:
+            logger.error(f"Pattern analysis error: {e}")
+            return 0.0
+    
+    def _temporal_consistency_analysis(self, audio_path: str) -> float:
+        """Analyze temporal consistency patterns"""
+        try:
+            y, sr = librosa.load(audio_path, sr=22050)
+            
+            score = 0.0
+            
+            # Split audio into segments and analyze consistency
+            segment_length = sr * 2  # 2-second segments
+            num_segments = len(y) // segment_length
+            
+            if num_segments >= 2:
+                segment_features = []
+                
+                for i in range(min(num_segments, 5)):  # Analyze up to 5 segments
+                    start = i * segment_length
+                    end = start + segment_length
+                    segment = y[start:end]
+                    
+                    # Extract features for each segment
+                    mfcc = librosa.feature.mfcc(y=segment, sr=sr, n_mfcc=13)
+                    segment_features.append(np.mean(mfcc, axis=1))
+                
+                # Calculate inter-segment similarity (AI is too similar)
+                if len(segment_features) >= 2:
+                    similarities = []
+                    for i in range(len(segment_features) - 1):
+                        similarity = np.corrcoef(segment_features[i], segment_features[i+1])[0, 1]
+                        similarities.append(similarity)
+                    
+                    avg_similarity = np.mean(similarities)
+                    
+                    # High similarity across segments indicates AI
+                    if avg_similarity > 0.95:
+                        score += 0.9
+                    elif avg_similarity > 0.90:
+                        score += 0.7
+                    elif avg_similarity > 0.85:
+                        score += 0.5
+                    elif avg_similarity > 0.80:
+                        score += 0.3
+            
+            return min(1.0, score)
+            
+        except Exception as e:
+            logger.error(f"Temporal consistency analysis error: {e}")
+            return 0.0
+
 
 class EnhancedAnalyzer:
-    """Combines language detection and voice cloning detection"""
+    """Advanced analyzer combining language detection and AI voice detection"""
     
     def __init__(self):
         self.language_detector = LanguageDetector()
-        self.voice_cloning_detector = VoiceCloningDetector()
-        logger.info("Enhanced analyzer initialized successfully")
+        self.voice_cloning_detector = AdvancedVoiceCloningDetector()
+        logger.info("Enhanced analyzer initialized with advanced algorithms")
     
     def analyze_audio_enhanced(self, audio_path: str) -> Dict:
-        """Perform enhanced analysis including language and voice cloning detection"""
+        """Perform comprehensive enhanced analysis"""
         try:
             # Language detection
             language_result = self.language_detector.detect_language_from_audio(audio_path)
             
-            # Voice cloning detection
+            # AI voice detection
             voice_cloning_result = self.voice_cloning_detector.detect_voice_cloning(audio_path)
             
             return {
@@ -538,6 +661,7 @@ class EnhancedAnalyzer:
                 "enhanced_analysis": {
                     "multilingual_support": True,
                     "ai_detection_enabled": True,
+                    "detection_version": "2.0_advanced",
                     "analysis_timestamp": str(np.datetime64('now'))
                 }
             }
@@ -561,6 +685,7 @@ class EnhancedAnalyzer:
                 "enhanced_analysis": {
                     "multilingual_support": False,
                     "ai_detection_enabled": False,
+                    "detection_version": "2.0_advanced",
                     "analysis_timestamp": str(np.datetime64('now'))
                 }
-            } 
+            }

@@ -1,5 +1,4 @@
 import { extendTheme, type ThemeConfig } from '@chakra-ui/react';
-
 const config: ThemeConfig = {
   initialColorMode: 'light',
   useSystemColorMode: false,
@@ -9,16 +8,16 @@ export const theme = extendTheme({
   config,
   colors: {
     brand: {
-      50: '#f0f9ff',
-      100: '#e0f2fe',
-      200: '#bae6fd',
-      300: '#7dd3fc',
-      400: '#38bdf8',
-      500: '#0ea5e9',
-      600: '#0284c7',
-      700: '#0369a1',
-      800: '#075985',
-      900: '#0c4a6e',
+      50: '#eef2ff',
+      100: '#e0e7ff',
+      200: '#c7d2fe',
+      300: '#a5b4fc',
+      400: '#818cf8',
+      500: '#6366f1',
+      600: '#4f46e5',
+      700: '#4338ca',
+      800: '#3730a3',
+      900: '#312e81',
     },
     accent: {
       50: '#fdf4ff',
@@ -65,6 +64,9 @@ export const theme = extendTheme({
       cosmic: 'linear-gradient(135deg, #ff9a9e 0%, #fecfef 50%, #fecfef 100%)',
       premium: 'linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%)',
       glass: 'linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.05) 100%)',
+      neon: 'linear-gradient(135deg, #00f2fe 0%, #4facfe 50%, #00f2fe 100%)',
+      fire: 'linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 50%, #f06595 100%)',
+      emerald: 'linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)',
     },
   },
   fonts: {

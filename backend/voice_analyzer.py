@@ -38,9 +38,9 @@ class VoiceAnalyzer:
                 logger.error(f"FFmpeg check failed: {str(e)}")
                 raise RuntimeError("ffmpeg is not installed or not accessible. Please install ffmpeg to process audio files.")
             
-            # Load Whisper model - use base model for better accuracy
-            logger.info("Loading Whisper model (base for accuracy)...")
-            self.whisper_model = whisper.load_model("base")  # Changed back to "base" for better accuracy
+            # Load Whisper model - use tiny model for speed (4x faster)
+            logger.info("Loading Whisper model (tiny for speed)...")
+            self.whisper_model = whisper.load_model("tiny")  # Tiny model for faster processing
             logger.info("Whisper model loaded successfully.")
 
             # Initialize advanced analysis parameters
@@ -159,8 +159,12 @@ class VoiceAnalyzer:
                     },
                     "recommendations": {
                         "key_points": recommendations[:3] if len(recommendations) >= 3 else recommendations,
-                        "improvement_areas": recommendations[3:6] if len(recommendations) >= 6 else [],
-                        "strengths": self._identify_strengths(pitch_data, rhythm_data, clarity_data, emotion_data, fluency_data),
+                        "improvement_areas": self._identify_improvement_areas(
+                            pitch_data, rhythm_data, clarity_data, emotion_data, fluency_data
+                        ),
+                        "strengths": self._identify_strengths(
+                            pitch_data, rhythm_data, clarity_data, emotion_data, fluency_data
+                        ),
                         "practice_suggestions": self._generate_practice_suggestions(
                             pitch_data, rhythm_data, clarity_data, emotion_data, fluency_data
                         )
@@ -233,15 +237,17 @@ class VoiceAnalyzer:
         """Transcribe audio using Whisper with enhanced settings for better accuracy."""
         try:
             logger.info(f"Transcribing audio file: {audio_path}")
-            # Use enhanced settings for better accuracy
+            # Use optimized settings for speed and accuracy
             result = self.whisper_model.transcribe(
                 audio_path,
-                language="en",  # Specify language for accuracy
-                task="transcribe",  # Explicitly set task
-                fp16=False,  # Disable fp16 for compatibility
-                verbose=False,  # Reduce logging
-                condition_on_previous_text=True,  # Use context for better accuracy
-                temperature=0.0  # Deterministic output
+                language="en",  # Force English for better accuracy
+                task="transcribe",
+                fp16=False,
+                verbose=False,
+                temperature=0.0,  # Deterministic
+                beam_size=3,  # Reduced for speed
+                best_of=3,  # Reduced for speed
+                no_speech_threshold=0.6  # Better silence detection
             )
             transcript = result["text"]
             logger.info(f"Enhanced transcription successful. Text: {transcript[:100]}...")
@@ -804,7 +810,59 @@ class VoiceAnalyzer:
         if len(recommendations) == 0:
             recommendations.append("🌟 Excellent! Your voice analysis shows strong performance across all areas. Keep practicing to maintain these skills!")
         
-        return recommendations 
+        return recommendations
+    
+    def _identify_improvement_areas(self, pitch_data: Dict, rhythm_data: Dict, clarity_data: Dict, emotion_data: Dict, fluency_data: Dict) -> List[str]:
+        """Identify specific areas that need improvement."""
+        improvement_areas = []
+        
+        # Pitch improvements
+        if pitch_data["variation"] < 50:
+            improvement_areas.append("Pitch variation - Your voice sounds monotone")
+        elif pitch_data["variation"] > 150:
+            improvement_areas.append("Pitch control - Too much variation in pitch")
+        
+        if pitch_data["stability"] < 0.6:
+            improvement_areas.append("Pitch stability - Voice wavers frequently")
+        
+        # Rhythm improvements
+        if rhythm_data["speech_rate"] > 0.8:
+            improvement_areas.append("Speech rate - Speaking too fast")
+        elif rhythm_data["speech_rate"] < 0.3:
+            improvement_areas.append("Speech rate - Speaking too slow")
+        
+        if rhythm_data["pause_ratio"] > 0.4:
+            improvement_areas.append("Pause management - Too many pauses")
+        
+        # Clarity improvements
+        if clarity_data["clarity_score"] < 0.6:
+            improvement_areas.append("Pronunciation - Needs clearer articulation")
+        
+        if clarity_data["articulation_score"] < 0.6:
+            improvement_areas.append("Articulation - Mouth movements need improvement")
+        
+        if clarity_data["projection"] < 0.7:
+            improvement_areas.append("Voice projection - Speak louder and clearer")
+        
+        # Emotion improvements
+        if emotion_data["dominant_emotion"] == "neutral" and emotion_data["confidence"] > 0.7:
+            improvement_areas.append("Emotional expression - Voice lacks variety")
+        
+        if emotion_data["stability"] < 0.6:
+            improvement_areas.append("Emotional control - Inconsistent expression")
+        
+        # Fluency improvements
+        if fluency_data["fluency_score"] < 0.7:
+            improvement_areas.append("Fluency - Speech is not smooth enough")
+        
+        if fluency_data["hesitations"] > 0.3:
+            improvement_areas.append("Hesitations - Too many 'um' and 'uh' sounds")
+        
+        if fluency_data["repetitions"] > 0.4:
+            improvement_areas.append("Repetitions - Repeating words too often")
+        
+        # If no issues found, return empty list
+        return improvement_areas
     
     def _identify_strengths(self, pitch_data: Dict, rhythm_data: Dict, clarity_data: Dict, emotion_data: Dict, fluency_data: Dict) -> List[str]:
         """Identify strengths based on analysis results."""

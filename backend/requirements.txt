@@ -4,6 +4,7 @@ python-multipart
 motor
 pydantic[email]
 passlib[bcrypt]
+bcrypt==4.0.1
 python-jose[cryptography]
 librosa
 numpy
@@ -17,9 +18,9 @@ psycopg2-binary
 soundfile
 pandas
 transformers
+tf-keras
 nltk
 spacy
-bcrypt
 langdetect
 pymongo
 # New dependencies for additional features
