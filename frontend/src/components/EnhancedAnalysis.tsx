@@ -63,7 +63,7 @@ export const EnhancedAnalysis: React.FC<EnhancedAnalysisProps> = ({ analysis }) 
   const handleExport = async (format: 'csv' | 'pdf') => {
     setIsExporting(true);
     try {
-      const response = await fetch('/api/export-data', {
+      const response = await fetch('/export-data', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

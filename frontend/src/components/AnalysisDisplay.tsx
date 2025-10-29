@@ -1,37 +1,36 @@
-import React from 'react'
-import {
-  Box,
-  Grid,
+import React from 'react';
+import { 
+  Box, 
+  Spinner,
+  useColorModeValue,
+  useToast,
   Text,
   VStack,
   Progress,
-  List,
-  ListItem,
-  ListIcon,
-  Spinner,
   Badge,
+  HStack,
+  Button,
   Tabs,
   TabList,
   TabPanels,
   Tab,
   TabPanel,
-  HStack,
-  Divider,
-  Button,
-  useColorModeValue,
-  useToast,
-} from '@chakra-ui/react'
-import {
-  FaCheckCircle,
-  FaMicrophone,
-  FaChartLine,
-  FaSmile,
-  FaExclamationTriangle,
-  FaStar,
-  FaLightbulb,
-  FaDownload,
-} from 'react-icons/fa'
-import api from '../config/api'
+  Grid,
+  List,
+  ListItem,
+  ListIcon,
+  Divider
+} from '@chakra-ui/react';
+import { 
+  FaDownload, 
+  FaMicrophone, 
+  FaChartLine, 
+  FaSmile, 
+  FaStar, 
+  FaCheckCircle, 
+  FaExclamationTriangle, 
+  FaLightbulb 
+} from 'react-icons/fa';
 import {
   BarChart,
   Bar,
@@ -45,7 +44,23 @@ import {
   PolarAngleAxis,
   PolarRadiusAxis,
   Radar,
-} from 'recharts'
+} from 'recharts';
+import api from '../config/api';
+
+interface AnalysisDisplayProps {
+  analysis: any; // Consider defining a more specific type for analysis
+}
+
+interface Metric {
+  name: string;
+  value: number;
+  color: string;
+}
+
+interface EmotionMetric {
+  emotion: string;
+  score: number;
+}
 
 const getColorScheme = (score: number): string => {
   if (score >= 80) return 'green'
@@ -59,6 +74,10 @@ const normalizeValue = (value: number): number => {
 }
 
 export const AnalysisDisplay: React.FC<AnalysisDisplayProps> = ({ analysis }) => {
+  // Debug log to see the analysis data
+  console.log('Analysis data in AnalysisDisplay:', analysis);
+  
+  // Theme and UI hooks
   const bgColor = useColorModeValue('white', 'gray.800');
   const cardBg = useColorModeValue('gray.50', 'gray.700');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
@@ -66,48 +85,82 @@ export const AnalysisDisplay: React.FC<AnalysisDisplayProps> = ({ analysis }) =>
   const secondaryTextColor = useColorModeValue('gray.600', 'gray.400');
   const toast = useToast();
 
-  const metrics = React.useMemo(() => {
-    if (!analysis?.audio_metrics?.clarity?.clarity_score || 
-        !analysis?.audio_metrics?.clarity?.pronunciation_score ||
-        !analysis?.audio_metrics?.rhythm?.speech_rate ||
-        !analysis?.audio_metrics?.pitch?.pitch_variation) {
-      return []
+  // Safely get metrics from analysis
+  const metrics = React.useMemo<Metric[]>(() => {
+    // Handle case where analysis is not available
+    if (!analysis) {
+      console.warn('No analysis data available');
+      return [];
     }
-    
-    const { clarity, pitch, rhythm } = analysis.audio_metrics
-    
-    return [
-      {
-        name: 'Clarity',
-        value: normalizeValue(clarity.clarity_score),
-        color: 'blue.400',
-      },
-      {
-        name: 'Pronunciation',
-        value: normalizeValue(clarity.pronunciation_score),
-        color: 'green.400',
-      },
-      {
-        name: 'Speech Rate',
-        value: normalizeValue(rhythm.speech_rate),
-        color: 'purple.400',
-      },
-      {
-        name: 'Pitch Control',
-        value: normalizeValue(pitch.pitch_variation),
-        color: 'orange.400',
-      },
-    ]
-  }, [analysis])
 
-  const emotionMetrics = React.useMemo(() => {
-    if (!analysis?.audio_metrics?.emotion?.emotion_scores) return []
+    try {
+      const audioMetrics = analysis.audio_metrics || analysis;
+      
+      // Check if we have the required data
+      const hasRequiredData = 
+        (audioMetrics.clarity?.clarity_score !== undefined || 
+         audioMetrics.clarity_score !== undefined) &&
+        (audioMetrics.clarity?.pronunciation_score !== undefined || 
+         audioMetrics.pronunciation_score !== undefined);
+      
+      if (!hasRequiredData) {
+        console.warn('Incomplete analysis data:', audioMetrics);
+        return [];
+      }
+      
+      // Extract metrics with fallbacks for different data structures
+      const clarityScore = audioMetrics.clarity?.clarity_score ?? 
+                         audioMetrics.clarity_score ?? 0;
+      const pronunciationScore = audioMetrics.clarity?.pronunciation_score ?? 
+                               audioMetrics.pronunciation_score ?? 0;
+      const speechRate = audioMetrics.rhythm?.speech_rate ?? 
+                        audioMetrics.speech_rate ?? 0;
+      const pitchVariation = audioMetrics.pitch?.pitch_variation ?? 
+                           audioMetrics.pitch_variation ?? 0;
+      
+      return [
+        {
+          name: 'Clarity',
+          value: normalizeValue(clarityScore),
+          color: 'blue.400',
+        },
+        {
+          name: 'Pronunciation',
+          value: normalizeValue(pronunciationScore),
+          color: 'green.400',
+        },
+        {
+          name: 'Speech Rate',
+          value: normalizeValue(speechRate),
+          color: 'purple.400',
+        },
+        {
+          name: 'Pitch Control',
+          value: normalizeValue(pitchVariation),
+          color: 'orange.400',
+        },
+      ].filter(metric => !isNaN(metric.value));
+    } catch (error) {
+      console.error('Error processing metrics:', error);
+      return [];
+    }
+  }, [analysis]);
+  
+  const emotionMetrics = React.useMemo<EmotionMetric[]>(() => {
+    if (!analysis?.audio_metrics?.emotion?.emotion_scores) return [];
     
-    return Object.entries(analysis.audio_metrics.emotion.emotion_scores).map(([emotion, score]) => ({
-      emotion: emotion.charAt(0).toUpperCase() + emotion.slice(1),
-      score: normalizeValue(score),
-    }))
-  }, [analysis])
+    try {
+      return Object.entries(analysis.audio_metrics.emotion.emotion_scores)
+        .filter(([key]) => key !== 'dominant_emotion' && key !== 'emotion_confidence')
+        .map(([emotion, score]) => ({
+          emotion: emotion.charAt(0).toUpperCase() + emotion.slice(1),
+          score: normalizeValue(score),
+        }));
+    } catch (error) {
+      console.error('Error processing emotion metrics:', error);
+      return [];
+    }
+  }, [analysis]);
 
   if (!analysis) {
     return (
@@ -117,15 +170,19 @@ export const AnalysisDisplay: React.FC<AnalysisDisplayProps> = ({ analysis }) =>
     )
   }
 
+  // Check if we have metrics to display
+  const hasMetrics = metrics.length > 0;
+  const hasEmotionMetrics = emotionMetrics.length > 0;
+
   const dominantEmotion = analysis.audio_metrics?.emotion?.dominant_emotion || 'Unknown'
   const emotionConfidence = analysis.audio_metrics?.emotion?.emotion_confidence || 0
   const sessionType = analysis.metadata?.session_type || 'Unknown'
   const duration = analysis.metadata?.duration || 0
   const averagePitch = analysis.audio_metrics?.pitch?.average_pitch || 0
-  const keyPoints = analysis.recommendations?.key_points || []
-  const improvementAreas = analysis.recommendations?.improvement_areas || []
-  const practiceSuggestions = analysis.recommendations?.practice_suggestions || []
-  const strengths = analysis.recommendations?.strengths || []
+  const keyPoints: string[] = analysis.recommendations?.key_points || []
+  const improvementAreas: string[] = analysis.recommendations?.improvement_areas || []
+  const practiceSuggestions: string[] = analysis.recommendations?.practice_suggestions || []
+  const strengths: string[] = analysis.recommendations?.strengths || []
 
   const handleDownloadPDF = async () => {
     try {
@@ -241,35 +298,71 @@ export const AnalysisDisplay: React.FC<AnalysisDisplayProps> = ({ analysis }) =>
                 ))}
               </Grid>
 
-              <Box h={['200px', '250px', '300px']} mt={6}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={metrics}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="name" />
-                    <YAxis domain={[0, 100]} />
-                    <Tooltip />
-                    <Bar dataKey="value" fill="#805AD5" />
-                  </BarChart>
-                </ResponsiveContainer>
+              <Box w="100%" h="400px" minH="400px" mt={6} position="relative">
+                <Box position="absolute" top={0} left={0} right={0} bottom={0}>
+                  {hasMetrics ? (
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                      <BarChart 
+                        data={metrics} 
+                        margin={{ top: 20, right: 30, left: 20, bottom: 20 }}
+                        layout="vertical"
+                      >
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis type="number" domain={[0, 100]} />
+                        <YAxis dataKey="name" type="category" width={100} />
+                        <Tooltip />
+                        <Bar dataKey="value" fill="#805AD5" name="Score" radius={[0, 4, 4, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <Box 
+                      w="100%" 
+                      h="100%" 
+                      display="flex" 
+                      alignItems="center" 
+                      justifyContent="center"
+                    >
+                      <Text>No metrics data available</Text>
+                    </Box>
+                  )}
+                </Box>
               </Box>
             </TabPanel>
 
             <TabPanel>
-              <Box h={['300px', '350px', '400px']}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <RadarChart data={emotionMetrics}>
-                    <PolarGrid />
-                    <PolarAngleAxis dataKey="emotion" />
-                    <PolarRadiusAxis domain={[0, 100]} />
-                    <Radar
-                      name="Emotion"
-                      dataKey="score"
-                      stroke="#8884d8"
-                      fill="#8884d8"
-                      fillOpacity={0.6}
-                    />
-                  </RadarChart>
-                </ResponsiveContainer>
+              <Box w="100%" h="400px" minH="400px" mt={6} position="relative">
+                <Box position="absolute" top={0} left={0} right={0} bottom={0}>
+                  {hasEmotionMetrics ? (
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                      <RadarChart 
+                        data={emotionMetrics} 
+                        margin={{ top: 20, right: 30, left: 20, bottom: 20 }}
+                      >
+                        <PolarGrid />
+                        <PolarAngleAxis dataKey="emotion" />
+                        <PolarRadiusAxis angle={30} domain={[0, 100]} />
+                        <Tooltip />
+                        <Radar
+                          name="Emotion Score"
+                          dataKey="score"
+                          stroke="#8884d8"
+                          fill="#8884d8"
+                          fillOpacity={0.6}
+                        />
+                      </RadarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <Box 
+                      w="100%" 
+                      h="100%" 
+                      display="flex" 
+                      alignItems="center" 
+                      justifyContent="center"
+                    >
+                      <Text>No emotion data available</Text>
+                    </Box>
+                  )}
+                </Box>
               </Box>
             </TabPanel>
 
@@ -283,7 +376,7 @@ export const AnalysisDisplay: React.FC<AnalysisDisplayProps> = ({ analysis }) =>
                     </Text>
                   </HStack>
                   <List spacing={3}>
-                    {keyPoints.map((point, index) => (
+                    {Array.isArray(keyPoints) && keyPoints.map((point: any, index: number) => (
                       <ListItem key={index} display="flex" alignItems="center">
                         <ListIcon as={FaCheckCircle} color="green.500" />
                         {point}
@@ -300,7 +393,7 @@ export const AnalysisDisplay: React.FC<AnalysisDisplayProps> = ({ analysis }) =>
                     </Text>
                   </HStack>
                   <List spacing={3}>
-                    {improvementAreas.map((area, index) => (
+                    {Array.isArray(improvementAreas) && improvementAreas.map((area: any, index: number) => (
                       <ListItem key={index} display="flex" alignItems="center">
                         <ListIcon as={FaExclamationTriangle} color="orange.500" />
                         {area}
@@ -317,7 +410,7 @@ export const AnalysisDisplay: React.FC<AnalysisDisplayProps> = ({ analysis }) =>
                     </Text>
                   </HStack>
                   <List spacing={3}>
-                    {practiceSuggestions.map((suggestion, index) => (
+                    {Array.isArray(practiceSuggestions) && practiceSuggestions.map((suggestion: any, index: number) => (
                       <ListItem key={index} display="flex" alignItems="center">
                         <ListIcon as={FaLightbulb} color="yellow.500" />
                         {suggestion}
@@ -334,7 +427,7 @@ export const AnalysisDisplay: React.FC<AnalysisDisplayProps> = ({ analysis }) =>
                     </Text>
                   </HStack>
                   <List spacing={3}>
-                    {strengths.map((strength, index) => (
+                    {Array.isArray(strengths) && strengths.map((strength: any, index: number) => (
                       <ListItem key={index} display="flex" alignItems="center">
                         <ListIcon as={FaCheckCircle} color="green.500" />
                         {strength}

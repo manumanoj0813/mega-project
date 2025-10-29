@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   VStack,
@@ -19,45 +19,71 @@ import {
   useColorModeValue,
 } from '@chakra-ui/react';
 import { FaChartLine, FaLanguage, FaDownload } from 'react-icons/fa';
+import { useAuth } from '../contexts/AuthContext';
+import { useNavigate } from 'react-router-dom';
 
 export const ComparisonCharts: React.FC = () => {
   const [comparisonChart, setComparisonChart] = useState<string | null>(null);
   const [languageChart, setLanguageChart] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { getAccessToken, isAuthenticated, logout } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
   
   const bgColor = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
   
-  const fetchChart = async (endpoint: string, setChart: (data: string) => void) => {
+  const fetchWithAuth = useCallback(async (url: string, options: RequestInit = {}) => {
+    const token = await getAccessToken();
+    
+    if (!token) {
+      logout();
+      navigate('/login');
+      throw new Error('No authentication token available');
+    }
+    
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        ...options.headers,
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+    });
+    
+    if (response.status === 401) {
+      // If we get a 401 after trying with a fresh token, the token is invalid
+      logout();
+      navigate('/login');
+      throw new Error('Session expired. Please log in again.');
+    }
+    
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || 'Request failed');
+    }
+    
+    return response;
+  }, [getAccessToken, logout, navigate]);
+  
+  const fetchChart = useCallback(async (endpoint: string, setChart: (data: string) => void) => {
     try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        throw new Error('No authentication token found');
-      }
-      
-      const response = await fetch(`http://localhost:8000${endpoint}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-      
-      if (!response.ok) {
-        throw new Error(`Failed to fetch chart: ${response.statusText}`);
-      }
-      
-      // Handle text response instead of image
+      const response = await fetchWithAuth(`http://localhost:8000${endpoint}`);
       const text = await response.text();
       setChart(text);
-      
     } catch (error) {
       console.error(`Error fetching chart:`, error);
       throw error;
     }
-  };
+  }, [fetchWithAuth]);
   
-  const loadCharts = async () => {
+  const loadCharts = useCallback(async () => {
+    if (!isAuthenticated) {
+      navigate('/login');
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
     
@@ -79,69 +105,61 @@ export const ComparisonCharts: React.FC = () => {
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to load charts';
       setError(errorMessage);
-      toast({
-        title: 'Chart Loading Failed',
-        description: errorMessage,
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-      });
+      
+      // Don't show error toast if user was redirected to login
+      if (!errorMessage.includes('Session expired') && !errorMessage.includes('No authentication')) {
+        toast({
+          title: 'Chart Loading Failed',
+          description: errorMessage,
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+        });
+      }
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [fetchChart, isAuthenticated, navigate, toast]);
   
   const downloadChart = async (endpoint: string, filename: string) => {
     try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        throw new Error('No authentication token found');
-      }
-      
-      const response = await fetch(`http://localhost:8000${endpoint}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-      
-      if (!response.ok) {
-        throw new Error('Failed to download chart');
-      }
-      
-      // Handle text response
-      const text = await response.text();
-      const blob = new Blob([text], { type: 'text/plain' });
+      const response = await fetchWithAuth(`http://localhost:8000${endpoint}`);
+      const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = filename.replace('.png', '.txt'); // Change extension to .txt
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-      
-      toast({
-        title: 'Download Successful',
-        description: `Chart downloaded as ${filename.replace('.png', '.txt')}`,
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
+      a.remove();
       
     } catch (error) {
-      toast({
-        title: 'Download Failed',
-        description: 'Failed to download chart',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+      console.error('Error downloading chart:', error);
+      
+      // Don't show error toast if user was redirected to login
+      if (!(error instanceof Error) || 
+          (!error.message.includes('Session expired') && 
+           !error.message.includes('No authentication'))) {
+        toast({
+          title: 'Download Failed',
+          description: error instanceof Error ? error.message : 'Failed to download chart',
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+        });
+      }
     }
   };
   
   useEffect(() => {
-    loadCharts();
-  }, []);
+    if (isAuthenticated) {
+      loadCharts();
+    } else {
+      // If not authenticated, redirect to login
+      navigate('/login');
+    }
+  }, [isAuthenticated, loadCharts, navigate]);
   
   if (isLoading) {
     return (

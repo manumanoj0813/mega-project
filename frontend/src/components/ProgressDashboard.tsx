@@ -145,24 +145,26 @@ export const ProgressDashboard: React.FC = () => {
           </Box>
         </SimpleGrid>
 
-        <Box h="300px">
+        <Box h="300px" w="100%" minH="300px" position="relative">
           <Text fontSize="lg" fontWeight="semibold" mb={4}>
             Progress Trends
           </Text>
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={trendData}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="name" />
-              <YAxis domain={[0, 100]} />
-              <Tooltip />
-              <Line
-                type="monotone"
-                dataKey="value"
-                stroke="#805AD5"
-                strokeWidth={2}
-              />
-            </LineChart>
-          </ResponsiveContainer>
+          <Box position="absolute" top="40px" bottom="0" left="0" right="0">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={trendData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="name" />
+                <YAxis domain={[0, 100]} />
+                <Tooltip />
+                <Line
+                  type="monotone"
+                  dataKey="value"
+                  stroke="#805AD5"
+                  strokeWidth={2}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </Box>
         </Box>
 
         <Box>
@@ -170,14 +172,17 @@ export const ProgressDashboard: React.FC = () => {
             Current Goals
           </Text>
           <List spacing={3}>
-            {(metrics.current_goals || []).map((goal, index) => (
-              <ListItem key={index}>
-                <HStack>
-                  <Badge colorScheme="purple">Goal {index + 1}</Badge>
-                  <Text>{goal}</Text>
-                </HStack>
-              </ListItem>
-            ))}
+            {(metrics.current_goals || []).map((goal, index) => {
+              const goalKey = goal ? `${goal.substring(0, 20).replace(/\s+/g, '-')}-${index}` : `goal-${index}`;
+              return (
+                <ListItem key={goalKey}>
+                  <HStack>
+                    <Badge colorScheme="purple">Goal {index + 1}</Badge>
+                    <Text>{goal}</Text>
+                  </HStack>
+                </ListItem>
+              );
+            })}
           </List>
         </Box>
 

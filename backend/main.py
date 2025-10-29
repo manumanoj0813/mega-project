@@ -44,34 +44,20 @@ logger = logging.getLogger(__name__)
 app = FastAPI()
 
 # CORS
+origins = [
+    "http://localhost:5173",  # Vite dev server
+    "http://localhost:3000",  # Keep existing React dev server
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:3000"
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://localhost:5174",
-        "http://localhost:5175",
-        "http://localhost:5176",
-        "http://localhost:5177",
-        "http://localhost:5178",
-        "http://localhost:5179",
-        "http://localhost:5180",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:5173",
-        "http://127.0.0.1:5174",
-        "http://127.0.0.1:5175",
-        "http://127.0.0.1:5176",
-        "http://127.0.0.1:5177",
-        "http://127.0.0.1:5178",
-        "http://127.0.0.1:5179",
-        "http://127.0.0.1:5180",
-        "http://127.0.0.1:5500",  # Live Server
-        "http://localhost:5500",   # Live Server alternative
-        "*"  # Allow all origins for testing
-    ],
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition", "Authorization"],
 )
 
 # JWT Setup
@@ -241,6 +227,7 @@ async def test_analyze_audio_endpoint(
 
 @app.post("/analyze-audio")
 async def analyze_audio_endpoint(
+    request: Request,
     file: UploadFile = File(...),
     session_type: str = Form("practice"),
     topic: str = Form("general"),
@@ -248,9 +235,20 @@ async def analyze_audio_endpoint(
 ):
     temp_file_path = None
     try:
-        logger.info(f"Received audio analysis request from user: {current_user['username']}")
-        logger.info(f"File: {file.filename}, Size: {file.size}, Content-Type: {file.content_type}")
-        logger.info(f"Session type: {session_type}, Topic: {topic}")
+        # Log detailed request information
+        logger.info("=== Incoming Request Details ===")
+        logger.info(f"Method: {request.method}")
+        logger.info(f"URL: {request.url}")
+        logger.info(f"Headers: {dict(request.headers)}")
+        logger.info(f"Form data: {await request.form()}")
+        
+        logger.info("=== File Details ===")
+        logger.info(f"User: {current_user['username']}")
+        logger.info(f"File name: {file.filename}")
+        logger.info(f"File size: {file.size} bytes")
+        logger.info(f"Content type: {file.content_type}")
+        logger.info(f"Session type: {session_type}")
+        logger.info(f"Topic: {topic}")
         
         # Validate file
         if not file.filename:
@@ -320,58 +318,83 @@ async def analyze_audio_endpoint(
             except Exception as cleanup_error:
                 logger.warning(f"Failed to clean up temporary file {temp_file_path}: {str(cleanup_error)}")
 
+def convert_objectid_to_str(obj):
+    """Recursively convert ObjectId to string in a dictionary."""
+    if isinstance(obj, ObjectId):
+        return str(obj)
+    elif isinstance(obj, dict):
+        return {k: convert_objectid_to_str(v) for k, v in obj.items()}
+    elif isinstance(obj, list):
+        return [convert_objectid_to_str(item) for item in obj]
+    return obj
+
 @app.get("/user/progress")
 async def get_user_progress_endpoint(current_user: dict = Depends(get_current_user)):
-    print("DEBUG: /user/progress endpoint called")
-    user_id = ObjectId(current_user["_id"])
-    recordings_list = await get_user_recordings(user_id)
+    try:
+        print("DEBUG: /user/progress endpoint called")
+        user_id = ObjectId(current_user["_id"])
+        recordings_list = await get_user_recordings(user_id)
 
-    if not recordings_list:
-        return {"total_recordings": 0, "latest_metrics": None}
+        if not recordings_list:
+            return {"total_recordings": 0, "latest_metrics": None}
 
-    clarity_scores = []
-    confidence_scores = []
-    speech_rates = []
+        clarity_scores = []
+        confidence_scores = []
+        speech_rates = []
 
-    for r in recordings_list:
-        analysis_result = r.get("analysis_result", {})
-        audio_metrics = analysis_result.get("audio_metrics", {})
+        for r in recordings_list:
+            analysis_result = r.get("analysis_result", {})
+            audio_metrics = analysis_result.get("audio_metrics", {})
 
-        clarity_data = audio_metrics.get("clarity", {})
-        if "clarity_score" in clarity_data:
-            clarity_scores.append(clarity_data["clarity_score"])
+            clarity_data = audio_metrics.get("clarity", {})
+            if "clarity_score" in clarity_data:
+                clarity_scores.append(clarity_data["clarity_score"])
 
-        emotion_data = audio_metrics.get("emotion", {})
-        if "emotion_confidence" in emotion_data:
-            confidence_scores.append(emotion_data["emotion_confidence"])
+            emotion_data = audio_metrics.get("emotion", {})
+            if "emotion_confidence" in emotion_data:
+                confidence_scores.append(emotion_data["emotion_confidence"])
 
-        rhythm_data = audio_metrics.get("rhythm", {})
-        if "speech_rate" in rhythm_data:
-            speech_rates.append(rhythm_data["speech_rate"])
+            rhythm_data = audio_metrics.get("rhythm", {})
+            if "speech_rate" in rhythm_data:
+                speech_rates.append(rhythm_data["speech_rate"])
 
-    metrics_data = ProgressMetricsDB(
-        user_id=user_id,
-        clarity_trend=sum(clarity_scores) / len(clarity_scores) if clarity_scores else 0,
-        confidence_trend=sum(confidence_scores) / len(confidence_scores) if confidence_scores else 0,
-        speech_rate_trend=sum(speech_rates) / len(speech_rates) if speech_rates else 0,
-        emotion_expression_score=sum(confidence_scores) / len(confidence_scores) if confidence_scores else 0,
-        vocabulary_score=0.0,
-        overall_improvement=calculate_overall_improvement(recordings_list),
-        current_goals=[],
-        completed_goals=[],
-        badges_earned=[]
-    )
+        metrics_data = ProgressMetricsDB(
+            user_id=user_id,
+            clarity_trend=sum(clarity_scores) / len(clarity_scores) if clarity_scores else 0,
+            confidence_trend=sum(confidence_scores) / len(confidence_scores) if confidence_scores else 0,
+            speech_rate_trend=sum(speech_rates) / len(speech_rates) if speech_rates else 0,
+            emotion_expression_score=sum(confidence_scores) / len(confidence_scores) if confidence_scores else 0,
+            vocabulary_score=0.0,
+            overall_improvement=calculate_overall_improvement(recordings_list),
+            current_goals=[],
+            completed_goals=[],
+            badges_earned=[]
+        )
 
-    await update_progress_metrics(metrics_data)
+        await update_progress_metrics(metrics_data)
 
-    return {
-        "total_recordings": len(recordings_list),
-        "latest_metrics": metrics_data.model_dump(by_alias=True)
-    }
+        # Convert ObjectId to string in the response
+        response_data = {
+            "total_recordings": len(recordings_list),
+            "latest_metrics": convert_objectid_to_str(metrics_data.model_dump(by_alias=True))
+        }
+        return response_data
+        
+    except Exception as e:
+        logger.error(f"Error in get_user_progress_endpoint: {str(e)}")
+        logger.error(f"Exception type: {type(e).__name__}")
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"Error fetching progress data: {str(e)}")
 
 @app.get("/practice-sessions")
 async def get_practice_sessions_endpoint(current_user: dict = Depends(get_current_user)):
-    return await get_user_practice_sessions(ObjectId(current_user["_id"]))
+    try:
+        sessions = await get_user_practice_sessions(ObjectId(current_user["_id"]))
+        return convert_objectid_to_str(sessions)
+    except Exception as e:
+        logger.error(f"Error in get_practice_sessions_endpoint: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error fetching practice sessions: {str(e)}")
 
 @app.get("/user/recordings")
 async def get_user_recordings_endpoint(current_user: dict = Depends(get_current_user)):
@@ -704,16 +727,6 @@ async def get_supported_languages_endpoint():
     try:
         languages = {
             'en': 'English',
-            'es': 'Spanish', 
-            'fr': 'French',
-            'de': 'German',
-            'it': 'Italian',
-            'pt': 'Portuguese',
-            'ru': 'Russian',
-            'ja': 'Japanese',
-            'ko': 'Korean',
-            'zh': 'Chinese',
-            'ar': 'Arabic',
             'hi': 'Hindi',
             'kn': 'Kannada',
             'te': 'Telugu'
@@ -953,6 +966,36 @@ async def test_language_detection_endpoint(
                 os.unlink(temp_file_path)
             except Exception as e:
                 logger.warning(f"Failed to delete temp file {temp_file_path}: {str(e)}")
+
+@app.post("/api/analyze-audio")
+async def api_analyze_audio_endpoint(
+    file: UploadFile = File(...),
+    session_type: str = Form("practice"),
+    topic: str = Form("general"),
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    API endpoint for audio file upload and analysis.
+    This is an alias for /analyze-audio to match frontend expectations.
+    """
+    try:
+        logger.info(f"Received API audio analysis request from user: {current_user['username']}")
+        # Simply forward the request to the existing analyze_audio_endpoint
+        return await analyze_audio_endpoint(
+            file=file,
+            session_type=session_type,
+            topic=topic,
+            current_user=current_user
+        )
+    except HTTPException as he:
+        # Re-raise HTTP exceptions
+        raise
+    except Exception as e:
+        logger.error(f"Error in api_analyze_audio_endpoint: {str(e)}")
+        logger.error(f"Exception type: {type(e).__name__}")
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 if __name__ == "__main__":
     import uvicorn

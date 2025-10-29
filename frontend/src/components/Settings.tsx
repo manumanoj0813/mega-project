@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import {
   Modal,
@@ -229,9 +230,9 @@ export const Settings: React.FC<SettingsProps> = ({ isOpen, onClose }) => {
                     onChange={(e) => setPreferences({...preferences, language: e.target.value})}
                   >
                     <option value="en">English</option>
-                    <option value="es">Spanish</option>
-                    <option value="fr">French</option>
-                    <option value="de">German</option>
+                    <option value="hi">Hindi</option>
+                    <option value="kn">Kannada</option>
+                    <option value="te">Telugu</option>
                   </Select>
                 </FormControl>
 

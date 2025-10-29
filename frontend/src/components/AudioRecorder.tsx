@@ -1,9 +1,25 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { VStack, Text, useToast, Box, Progress, HStack, Button, Icon, useColorModeValue } from '@chakra-ui/react'
-import { FaMicrophone, FaStop, FaExclamationTriangle, FaDownload } from 'react-icons/fa'
+import { 
+  VStack, 
+  Text, 
+  useToast, 
+  Box, 
+  Progress, 
+  HStack, 
+  Button, 
+  Icon, 
+  useColorModeValue, 
+  Tabs, 
+  TabList, 
+  Tab, 
+  TabPanels, 
+  TabPanel 
+} from '@chakra-ui/react'
+import { FaMicrophone, FaStop, FaExclamationTriangle, FaDownload, FaUpload } from 'react-icons/fa'
 import api from '../config/api'
 import { AudioRecorderProps, VoiceAnalysis } from '../types'
 import { handleApiError } from '../utils/errorHandler'
+import { AudioFileUploader } from './AudioFileUploader'
 
 export const AudioRecorder: React.FC<AudioRecorderProps> = ({ 
   onAnalysisComplete, 
@@ -164,12 +180,19 @@ export const AudioRecorder: React.FC<AudioRecorderProps> = ({
       formData.append('session_type', sessionType)
       formData.append('topic', topic)
 
-      // Use enhanced endpoint for enhanced analysis
-      const endpoint = sessionType === 'enhanced' ? '/analyze-audio-enhanced' : '/test-analyze-audio'
+      // Get token from localStorage
+      const token = localStorage.getItem('token')
+      if (!token) {
+        throw new Error('Authentication token not found. Please log in again.')
+      }
+
+      // Use appropriate endpoint based on session type
+      const endpoint = sessionType === 'enhanced' ? '/analyze-audio-enhanced' : '/analyze-audio'
       
       const response = await api.post<VoiceAnalysis>(endpoint, formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
+          'Authorization': `Bearer ${token}`,
         },
       })
 
@@ -210,65 +233,163 @@ export const AudioRecorder: React.FC<AudioRecorderProps> = ({
 
   return (
     <Box p={6} bg={bgColor} borderRadius="lg" boxShadow="md" maxW="400px" w="full" border="1px solid" borderColor={borderColor}>
-      <VStack spacing={4}>
-        <Text fontSize="xl" fontWeight="bold" color="purple.600">
-          Voice Recorder
-        </Text>
+      <Tabs variant="enclosed" width="100%" isFitted>
+        <TabList mb={4}>
+          <Tab _selected={{ borderColor: 'blue.400', color: 'blue.500' }}>
+            <HStack spacing={2}>
+              <Icon as={FaMicrophone} />
+              <Text>Record</Text>
+            </HStack>
+          </Tab>
+          <Tab _selected={{ borderColor: 'blue.400', color: 'blue.500' }}>
+            <HStack spacing={2}>
+              <Icon as={FaUpload} />
+              <Text>Upload File</Text>
+            </HStack>
+          </Tab>
+        </TabList>
 
-        {isProcessing ? (
-          <VStack spacing={3} w="full">
-            <Text>Analyzing your recording...</Text>
-            <Progress size="sm" isIndeterminate w="full" colorScheme="purple" />
-          </VStack>
-        ) : (
-          <HStack spacing={4}>
-            <Button
-              leftIcon={<Icon as={isRecording ? FaStop : FaMicrophone} />}
-              colorScheme={isRecording ? "red" : "purple"}
-              onClick={isRecording ? stopRecording : startRecording}
-              isDisabled={hasPermission !== true}
-              size="lg"
-              w="full"
-            >
-              {isRecording ? 'Stop Recording' : 'Start Recording'}
-            </Button>
-          </HStack>
-        )}
+        <TabPanels>
+          {/* Record Tab */}
+          <TabPanel p={0}>
+            <VStack spacing={6} width="100%" p={4} bg={bgColor} borderRadius="lg" boxShadow="md">
+              {hasPermission === false && (
+                <Box 
+                  p={4} 
+                  bg={errorBg} 
+                  color={errorColor} 
+                  borderRadius="md" 
+                  width="100%"
+                  textAlign="center"
+                >
+                  <HStack justifyContent="center" spacing={2}>
+                    <Icon as={FaExclamationTriangle} />
+                    <Text>Microphone access is required for recording. Please enable it in your browser settings.</Text>
+                  </HStack>
+                </Box>
+              )}
 
-        {isRecording && (
-          <VStack spacing={2}>
-            <Text fontSize="lg" fontWeight="semibold">
-              Recording: {formatTime(recordingTime)}
-            </Text>
-            <Progress
-              value={audioLevel}
-              max={255}
-              w="full"
-              size="sm"
-              colorScheme="green"
-              hasStripe
-              isAnimated
-            />
-          </VStack>
-        )}
+              <Box width="100%" textAlign="center">
+                <Text fontSize="xl" fontWeight="bold" mb={2}>
+                  {isRecording ? 'Recording...' : 'Ready to Record'}
+                </Text>
+                <Text fontSize="sm" color="gray.500" mb={4}>
+                  {isRecording 
+                    ? 'Speak clearly into your microphone' 
+                    : 'Click the button below to start recording'}
+                </Text>
+              </Box>
 
-        {lastAudioUrl && !isRecording && !isProcessing && (
-          <VStack spacing={2} w="full" pt={2}>
-            <audio controls src={lastAudioUrl} style={{ width: '100%' }} />
-            <Button
-              as="a"
-              href={lastAudioUrl}
-              download="recording.webm"
-              leftIcon={<FaDownload />}
-              colorScheme="blue"
-              variant="outline"
-              w="full"
-            >
-              Download Recording
-            </Button>
-          </VStack>
-        )}
-      </VStack>
+              <Box width="100%" textAlign="center">
+                {isRecording ? (
+                  <Button
+                    colorScheme="red"
+                    leftIcon={<Icon as={FaStop} />}
+                    onClick={stopRecording}
+                    size="lg"
+                    borderRadius="full"
+                    px={8}
+                    py={6}
+                    boxShadow="lg"
+                    _hover={{
+                      transform: 'scale(1.05)',
+                      boxShadow: 'xl',
+                    }}
+                    _active={{
+                      transform: 'scale(0.95)',
+                    }}
+                    transition="all 0.2s"
+                  >
+                    Stop Recording
+                  </Button>
+                ) : (
+                  <Button
+                    colorScheme="blue"
+                    leftIcon={<Icon as={FaMicrophone} />}
+                    onClick={startRecording}
+                    isDisabled={hasPermission === false}
+                    size="lg"
+                    borderRadius="full"
+                    px={8}
+                    py={6}
+                    boxShadow="lg"
+                    _hover={{
+                      transform: 'scale(1.05)',
+                      boxShadow: 'xl',
+                    }}
+                    _active={{
+                      transform: 'scale(0.95)',
+                    }}
+                    transition="all 0.2s"
+                  >
+                    Start Recording
+                  </Button>
+                )}
+              </Box>
+
+              {isRecording && (
+                <Box width="100%" mt={4}>
+                  <HStack justify="space-between" mb={1}>
+                    <Text fontSize="sm" color="gray.500">
+                      {formatTime(recordingTime)}
+                    </Text>
+                    <Text fontSize="sm" color="gray.500">
+                      Max: 5:00
+                    </Text>
+                  </HStack>
+                  <Progress 
+                    value={(recordingTime / 300) * 100} 
+                    size="sm" 
+                    colorScheme="blue" 
+                    borderRadius="full"
+                  />
+                  <Box 
+                    mt={2} 
+                    height="4px" 
+                    width={`${audioLevel}%`} 
+                    bg="blue.400" 
+                    borderRadius="full"
+                    transition="width 0.1s"
+                  />
+                </Box>
+              )}
+
+              {lastAudioBlob && lastAudioUrl && (
+                <Box width="100%" mt={4}>
+                  <HStack spacing={4}>
+                    <audio 
+                      src={lastAudioUrl} 
+                      controls 
+                      style={{ flex: 1 }}
+                    />
+                    <Button 
+                      as="a"
+                      href={lastAudioUrl}
+                      download={`recording-${new Date().toISOString()}.webm`}
+                      leftIcon={<FaDownload />}
+                      size="sm"
+                      variant="outline"
+                    >
+                      Download
+                    </Button>
+                  </HStack>
+                </Box>
+              )}
+            </VStack>
+          </TabPanel>
+
+          {/* Upload Tab */}
+          <TabPanel p={0}>
+            <Box p={4} bg={bgColor} borderRadius="lg" boxShadow="md">
+              <AudioFileUploader 
+                onAnalysisComplete={onAnalysisComplete}
+                sessionType={sessionType}
+                topic={topic}
+              />
+            </Box>
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
     </Box>
   )
 }

@@ -18,10 +18,10 @@ class LanguageDetector:
     
     def __init__(self):
         self.supported_languages = {
-            'en': 'English', 'es': 'Spanish', 'fr': 'French', 'de': 'German',
-            'it': 'Italian', 'pt': 'Portuguese', 'ru': 'Russian', 'ja': 'Japanese',
-            'ko': 'Korean', 'zh': 'Chinese', 'ar': 'Arabic', 'hi': 'Hindi',
-            'kn': 'Kannada', 'te': 'Telugu', 'ta': 'Tamil', 'ml': 'Malayalam'
+            'en': 'English',
+            'hi': 'Hindi',
+            'kn': 'Kannada',
+            'te': 'Telugu'
         }
         
         # Disable heavy transformers for better performance
@@ -137,7 +137,6 @@ class LanguageDetector:
                 'te': 0,  # Telugu
                 'hi': 0,  # Hindi
                 'en': 0,  # English
-                'ta': 0,  # Tamil
             }
             
             # Kannada detection (refined thresholds)
@@ -169,12 +168,6 @@ class LanguageDetector:
                 language_scores['hi'] += 2
             if 9 < mfcc_std < 19:
                 language_scores['hi'] += 1
-                
-            # Tamil detection
-            if 1200 < avg_centroid < 1850 and 2000 < avg_rolloff < 3800:
-                language_scores['ta'] += 3
-            if 0.03 < avg_zcr < 0.12:
-                language_scores['ta'] += 2
                 
             # English detection (widened thresholds for better accuracy)
             if 1200 < avg_centroid < 4000 and 2000 < avg_rolloff < 7000:

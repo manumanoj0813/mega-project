@@ -16,10 +16,10 @@ class LanguageDetector:
     
     def __init__(self):
         self.supported_languages = {
-            'en': 'English', 'es': 'Spanish', 'fr': 'French', 'de': 'German',
-            'it': 'Italian', 'pt': 'Portuguese', 'ru': 'Russian', 'ja': 'Japanese',
-            'ko': 'Korean', 'zh': 'Chinese', 'ar': 'Arabic', 'hi': 'Hindi',
-            'kn': 'Kannada', 'te': 'Telugu'
+            'en': 'English',
+            'hi': 'Hindi',
+            'kn': 'Kannada',
+            'te': 'Telugu'
         }
         
         # Initialize speech-to-text for transcription
@@ -202,15 +202,6 @@ class LanguageDetector:
                   avg_zcr > 0.03 and avg_zcr < 0.20):
                 detected_lang = "en"  # English
                 confidence = 0.8
-            # Check for other major languages
-            elif (avg_centroid > 1400 and avg_centroid < 2800 and 
-                  avg_rolloff > 2000 and avg_rolloff < 5000):
-                detected_lang = "es"  # Spanish
-                confidence = 0.7
-            elif (avg_centroid > 1200 and avg_centroid < 2500 and 
-                  avg_rolloff > 1800 and avg_rolloff < 4000):
-                detected_lang = "fr"  # French
-                confidence = 0.7
             # Default to English if unclear
             else:
                 detected_lang = "en"  # Default to English

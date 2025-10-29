@@ -226,7 +226,7 @@ export const LanguageSettings: React.FC = () => {
             <Heading size="sm" color="purple.600">Language Detection Features:</Heading>
             <Text fontSize="sm" color="gray.600">
               • Automatic language detection from speech audio<br/>
-              • Support for 14 languages including Indian languages (Hindi, Kannada, Telugu)<br/>
+              • Support for 4 languages including Indian languages (Hindi, Kannada, Telugu)<br/>
               • Language-specific analysis and recommendations<br/>
               • Transcription in the detected language<br/>
               • Voice cloning detection works across all supported languages
